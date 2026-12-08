@@ -114,6 +114,17 @@ def ask(body: AskRequest,
         return {**response, "origin": "model"}
 
 
+def refresh_derived(tenant_id: str) -> dict:
+    """Toda mudança na base da empresa atualiza o índice e invalida as respostas derivadas (ADR-0002, INC-03).
+
+    A ordem importa: primeiro o índice fica igual aos documentos, depois os caches são apagados, para que
+    nenhuma resposta nova seja gerada com o índice antigo e gravada depois da invalidação.
+    """
+    reindex = knowledge.reindex(tenant_id)
+    invalidated = cache.invalidate_tenant(tenant_id)
+    return {"reindex": reindex, "cache_invalidated": invalidated}
+
+
 @app.get("/admin/documents")
 def list_documents(x_tenant_id: str | None = Header(default=None), x_role: str | None = Header(default=None)):
     tenant_id = require_tenant(x_tenant_id)
@@ -128,7 +139,7 @@ def publish_document(body: DocumentRequest,
     tenant_id = require_tenant(x_tenant_id)
     require_hr(x_role)
     knowledge.upsert_document(tenant_id, body.doc_id, body.title, body.content)
-    return {"doc_id": body.doc_id, "reindex": knowledge.reindex(tenant_id)}
+    return {"doc_id": body.doc_id, **refresh_derived(tenant_id)}
 
 
 @app.delete("/admin/documents/{doc_id}")
@@ -139,4 +150,4 @@ def revoke_document(doc_id: str,
     require_hr(x_role)
     if not knowledge.delete_document(tenant_id, doc_id):
         raise HTTPException(status_code=404, detail="documento não encontrado")
-    return {"doc_id": doc_id, "reindex": knowledge.reindex(tenant_id)}
+    return {"doc_id": doc_id, **refresh_derived(tenant_id)}
