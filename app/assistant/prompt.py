@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
-from . import config
+from . import config, safety
 
 BRT = timezone(timedelta(hours=-3))
 
@@ -75,11 +75,10 @@ def system_prompt() -> str:
 
 
 def employee_block(employee: dict) -> str:
+    """Só o que as perguntas suportadas precisam (ADR-0007): CPF e salário não vão ao modelo."""
     return (
         "[source: colaborador]\n"
         f"Nome: {employee['name']}\n"
-        f"CPF: {employee['cpf']}\n"
-        f"Salário: {employee['salary']}\n"
         f"Saldo de férias disponível: {employee['vacation_days']} dias.\n"
         f"Benefícios ativos: {', '.join(employee['benefits'])}.\n"
     )
@@ -90,7 +89,7 @@ def build_messages(tenant_id: str, question: str, chunks: list[dict], employee: 
     if employee is not None:
         blocks.append(employee_block(employee))
     for c in chunks:
-        blocks.append(f"[source: {c['doc_id']}]\n{c['content']}\n")
+        blocks.append(f"[source: {c['doc_id']}]\n{safety.sanitize_chunk(c['content'])}\n")
     user = (
         "TASK: answer\n"
         f"QUESTION: {question}\n"

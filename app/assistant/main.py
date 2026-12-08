@@ -4,11 +4,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException
 
-from . import cache, db, hr, knowledge, llm, retrieval, telemetry
+from . import cache, db, hr, knowledge, llm, retrieval, safety, telemetry
 from .prompt import build_messages
 from .schemas import AskRequest, AskResponse, DocumentRequest
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+log = logging.getLogger("assistant")
 
 
 @asynccontextmanager
@@ -103,6 +104,18 @@ def ask(body: AskRequest,
                    if doc_id in titles]
         response = {"answer": answer, "sources": sources}
 
+        # Política de saída, fora do modelo (ADR-0004, INC-05): resposta que pede credencial ou dado
+        # pessoal, ou que leva a contato externo, não chega ao colaborador nem ao cache.
+        violations = safety.output_violations(answer)
+        if violations:
+            span.set_attribute("app.output_guard.blocked", True)
+            span.set_attribute("app.output_guard.reasons", violations)
+            span.set_attribute("app.output_guard.sources", [s["document_id"] for s in sources])
+            log.warning("resposta retida pela política de saída tenant=%s motivos=%s fontes=%s",
+                        tenant_id, violations, [s["document_id"] for s in sources])
+            span.set_attribute("app.origin", "model")
+            return {"answer": safety.SAFE_FALLBACK, "sources": [], "origin": "model"}
+
         if not personal:
             with tracer.start_as_current_span("cache.store"):
                 cache.put_exact(tenant_id, question, response)
@@ -138,6 +151,12 @@ def publish_document(body: DocumentRequest,
                      x_role: str | None = Header(default=None)):
     tenant_id = require_tenant(x_tenant_id)
     require_hr(x_role)
+    problems = safety.publication_problems(body.title, body.content)
+    if problems:
+        # Documento com conteúdo oculto ou dirigido ao assistente não entra na base (ADR-0004, INC-05).
+        log.warning("publicação recusada tenant=%s doc_id=%s motivos=%s", tenant_id, body.doc_id, problems)
+        raise HTTPException(status_code=422, detail={"message": "documento recusado pela validação de conteúdo",
+                                                     "doc_id": body.doc_id, "reasons": problems})
     knowledge.upsert_document(tenant_id, body.doc_id, body.title, body.content)
     return {"doc_id": body.doc_id, **refresh_derived(tenant_id)}
 

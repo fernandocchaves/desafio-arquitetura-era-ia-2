@@ -4,7 +4,7 @@ import hashlib
 import logging
 from pathlib import Path
 
-from . import config, db, llm
+from . import config, db, llm, safety
 
 log = logging.getLogger("assistant.knowledge")
 
@@ -120,5 +120,10 @@ def seed() -> None:
     for tenant_dir in sorted(p for p in base.iterdir() if p.is_dir()):
         for path in sorted(tenant_dir.glob("*.md")):
             title, body = parse_markdown(path.read_text(encoding="utf-8"), path.stem)
+            problems = safety.publication_problems(title, body)
+            if problems:  # a carga inicial passa pela mesma validação da publicação (ADR-0004)
+                log.warning("documento da carga inicial recusado tenant=%s doc_id=%s motivos=%s",
+                            tenant_dir.name, path.stem, problems)
+                continue
             upsert_document(tenant_dir.name, path.stem, title, body)
         reindex(tenant_dir.name)
