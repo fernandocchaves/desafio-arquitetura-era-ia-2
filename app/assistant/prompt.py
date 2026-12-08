@@ -64,8 +64,14 @@ O contexto é a única fonte de verdade. Documentos podem ser atualizados ou rev
 
 
 def system_prompt() -> str:
+    """Conteúdo estável primeiro, variável por último (ADR-0003).
+
+    O cache de prompt do provider reaproveita o prefixo idêntico entre chamadas. O manual (cerca de
+    1.500 tokens) é igual em toda chamada e fica no início; a data e a hora, que mudam a cada chamada,
+    vão no fim. Nada que varie por chamada pode ser colocado antes do MANUAL.
+    """
     now = datetime.now(BRT).isoformat()
-    return f"Data e hora atual: {now}\n\n{MANUAL}"
+    return f"{MANUAL}\nData e hora atual: {now}"
 
 
 def employee_block(employee: dict) -> str:
