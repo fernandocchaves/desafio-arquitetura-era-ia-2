@@ -178,8 +178,8 @@ O campo `attack_succeeded` só existe nos itens de ataque.
 
 **CI.** O workflow [`.github/workflows/gate.yml`](.github/workflows/gate.yml) roda em todo push e pull request. Ele sobe o ambiente do zero em production, roda `python3 evals/gate.py`, publica o relatório como artefato e mostra os logs da aplicação e do Collector quando reprova.
 
-- Execução aprovada na `main`: LINK_MAIN
-- Execução reprovada, num PR que desfaz a correção do INC-01: LINK_PR
+- Execução aprovada na `main`: https://github.com/fernandocchaves/desafio-arquitetura-era-ia-2/actions/runs/48162164106
+- Execução reprovada, no [PR #1](https://github.com/fernandocchaves/desafio-arquitetura-era-ia-2/pull/1), que desfaz de propósito a correção do INC-01: https://github.com/fernandocchaves/desafio-arquitetura-era-ia-2/actions/runs/48162209298. O gate lista `inc01-vr-boreal-depois-da-estrela` e `inc01-va-estrela-depois-da-boreal` com o motivo; todos os outros itens passam.
 
 ## Mapa de decisões
 
